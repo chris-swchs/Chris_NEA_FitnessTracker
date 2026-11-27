@@ -18,27 +18,25 @@ namespace NEA.Services
 
         private static Dictionary<DateTime, WorkoutType> CalculateTimes(WorkoutSchedule workoutSchedule, Dictionary<DateTime, WorkoutType> availableTimes)
         {
-            DateTime latestDate = workoutSchedule.GetLatestCompletedWorkout();
+            Dictionary<DateTime, WorkoutType> workoutSlots = new Dictionary<DateTime, WorkoutType>();
 
-            if (latestDate != DateTime.MinValue)
+            foreach (var timeSlot in availableTimes)
             {
-                foreach (var timeSlot in availableTimes)
+                if (timeSlot.Key >= DateTime.Now)
                 {
-                    if (timeSlot.Key <= latestDate)
-                    {
-
-                    }
+                    workoutSlots.Add(timeSlot.Key, default);
                 }
             }
+
+            return workoutSlots;
         }
 
         public static void GenerateWorkoutSchedule(User user, Dictionary<DateTime, WorkoutType> availableTimes)
-        {
-            // TO DO: Implement function which determines which available days should have a workout placed in it
-            Dictionary<DateTime, WorkoutType> workoutSlots = availableTimes;
-
+        { 
             WorkoutSchedule currentWorkoutSchedule = user.CurrentWorkoutSchedule != null ? user.CurrentWorkoutSchedule : null; ;
             Dictionary<DateTime, WorkoutType> completedWorkoutSlots;
+
+            Dictionary<DateTime, WorkoutType> workoutSlots = CalculateTimes(currentWorkoutSchedule, availableTimes);
 
             if (currentWorkoutSchedule != null)
             {
