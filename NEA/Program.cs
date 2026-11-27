@@ -24,13 +24,13 @@ namespace NEA
 
             CustomLinkedList<string> list = new CustomLinkedList<string>("John", "James", "Harry");
 
-            WorkoutTypeSelection.SendDatabase(DB);
+            WorkoutScheduleGeneration.SendDatabase(DB);
+            AcountManager.SendDatabase(DB);
 
             list.Append("5");
             list.Append("10");
             list.Prepend("20");
 
-            Console.WriteLine("hello");
 
             list.PrintList();
 
@@ -112,8 +112,7 @@ namespace NEA
                 Age = 29,
                 ExperienceLevel = ExperienceLevel.Intermediate,
                 PreferredSessionDuration = 70,
-                PreferredTrainingDays = 4,
-                MotivationDisciplineInterpolation = 0.85f,
+                PreferredTrainingDays = 4,\MotivationDisciplineInterpolation = 0.85f,
                 PreferredTrainingIntensity = Frequency.High,
                 CompoundIsolationInterpolation = 0.9f,
                 PreferredWorkoutDifficulty = Difficulty.Hard,
@@ -136,13 +135,14 @@ namespace NEA
                 { new DateTime(2026, 11, 9), default(WorkoutType) }
                };
 
-            WorkoutScheduleGeneration.GenerateWorkoutSchedule(strengthUser, workoutSlots);
-
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new Form1());
+            Application.Run(new StartupForm());
 
-
+            while (true)
+            {
+                WorkoutScheduleGeneration.GenerateWorkoutSchedule(strengthUser, workoutSlots);
+            }
         }
     }
 }

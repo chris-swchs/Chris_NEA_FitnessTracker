@@ -7,6 +7,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net.NetworkInformation;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -51,6 +52,7 @@ namespace NEA
                       ExerciseID INTEGER PRIMARY KEY AUTOINCREMENT,
                       Name TEXT NOT NULL,
                       ExerciseType TEXT NOT NULL,
+                      MovementPattern TEXT NOT NULL,
                       TargetMuscle TEXT NOT NULL,
                       Details TEXT NOT NULL
                   );
@@ -148,10 +150,14 @@ namespace NEA
         }
         //UTILITY FUNCTIONS
         private DateTime StringToDate(object String)
-        {
-            return DateTime.ParseExact(String.ToString(), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        {  
+            return DateTime.ParseExact(String.ToString(), "yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
         }
 
+        private string DateToString(DateTime Date)
+        {
+            return Date.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+        }
 
         // GENERALISED DATABASE FUNCTIONS
 
@@ -162,18 +168,14 @@ namespace NEA
             {
                 connection.Open();
 
-                string sql = @"
-                    SELECT @field
-                    FROM @table
-                    WHERE @pkFieldName = @pk;";
+                string sql = $@"
+                    SELECT {field}
+                    FROM {table}
+                    WHERE {pkFieldName} = @pk;";
 
                 using (var command = new SqliteCommand(sql, connection))
                 {
-                    command.Parameters.AddWithValue("@field", field);
-                    command.Parameters.AddWithValue("@table", table);
-                    command.Parameters.AddWithValue("@pkFieldName", pkFieldName);
                     command.Parameters.AddWithValue("@pk", pk);
-
 
                     object result = command.ExecuteScalar();
 
@@ -226,7 +228,7 @@ namespace NEA
         //Retrieves an array of elements of data within a field for all records with a specific attribute
         private string[] GetMultiValuesInFieldFromKey(string table, string pkFieldName, string keyAttribute, string field)
         {
-            CustomLinkedList cells = new LinkedList();
+            CustomLinkedList<string> cells = new CustomLinkedList<string>();
 
             using (var connection = new SqliteConnection(connectionString))
             {
@@ -254,6 +256,107 @@ namespace NEA
                 }
                 return cells.ToArray();
             }
+        }
+
+        public bool RecordExistsFromOneField(string tableName, string fieldName, string fieldValue) 
+        {
+            using (var connection = new SqliteConnection(connectionString))
+            {
+                connection.Open();
+
+                string sql = $@"
+                    SELECT 1
+                    FROM {tableName}
+                    WHERE {fieldName} = @FieldValue
+                    LIMIT 1;";
+
+                using (var command = new SqliteCommand(sql, connection))
+                {
+                    command.Parameters.AddWithValue("@FieldValue", fieldValue);
+
+                    return command.ExecuteScalar() != null;
+                }
+            }
+        }
+
+        public bool RecordExistsFrom2Fields(string tableName, string fieldName1, string fieldValue1, string fieldName2, string fieldValue2)
+        {
+            using (var connection = new SqliteConnection(connectionString))
+            {
+                connection.Open();
+
+                string sql = $@"
+                    SELECT 1
+                    FROM {tableName}
+                    WHERE {fieldName1} = @FieldValue1
+                    AND {fieldName2} = @FieldValue2
+                    LIMIT 1;";
+
+                using (var command = new SqliteCommand(sql, connection))
+                {
+                    command.Parameters.AddWithValue("@FieldValue1", fieldValue1);
+                    command.Parameters.AddWithValue("@FieldValue2", fieldValue2);
+
+                    return command.ExecuteScalar() != null;
+                }
+            }
+        }
+
+        // USER METHODS
+        public void AddUser(string UserID, string email, string PasswordHash, DateTime DateCreated)
+        {
+            string sqlDateText = DateToString(DateCreated);
+            using (var connection = new SqliteConnection(connectionString))
+            {
+                connection.Open();
+
+                string sql = @"
+
+                INSERT INTO User
+                (UserID, Email, PasswordHash, DateCreated)
+                VALUES
+                 (@UserID, @Email, @PasswordHash, @DateCreated);";
+
+                using (var command = new SqliteCommand(sql, connection))
+                {
+                    command.Parameters.AddWithValue("@UserID", UserID);
+                    command.Parameters.AddWithValue("@Email", email);
+                    command.Parameters.AddWithValue("@PasswordHash", PasswordHash);
+                    command.Parameters.AddWithValue("@DateCreated", sqlDateText);
+
+                    command.ExecuteNonQuery();
+                }
+            }
+        }
+
+        public bool FindUser(string username)
+        {
+            return RecordExistsFromOneField("User", "UserID", username);
+        }
+
+        public bool FindEmailWithPassword(string email, string password)
+        {
+            return RecordExistsFrom2Fields("User", "Email", email, "PasswordHash", password);
+        }
+
+        public bool FindUsernameWithPassword(string username, string password)
+        {
+            return RecordExistsFrom2Fields("User", "UserID", username, "PasswordHash", password);
+        }
+
+        public DateTime GetUserDateCreated(string username)
+        {
+            return StringToDate(GetFieldFromKey<string>("User", "UserID", username, "DateCreated"));
+        }
+
+        public string GetUsernameFromEmail(string email)
+        {
+            return GetFieldFromKey<string>("User", "Email", email, "Username");
+        }
+
+        public string GetEmailFromUsername(string username)
+        {
+            return GetFieldFromKey<string>("User", "UserID", username, "Email");
         }
 
 
@@ -320,12 +423,17 @@ namespace NEA
 
         public ExerciseType GetExerciseType(string ExerciseID)
         {
-            return (ExerciseType)EnumDefinitions.Parse(typeof(ExerciseType), GetFieldFromKey<string>("Exercise", "ExerciseID", ExerciseID, "ExerciseType"));
+            return (ExerciseType)Enum.Parse(typeof(ExerciseType), GetFieldFromKey<string>("Exercise", "ExerciseID", ExerciseID, "ExerciseType"));
+        }
+
+        public MovementPattern GetExerciseMovementPattern(string ExerciseID)
+        {
+            return (MovementPattern)Enum.Parse(typeof(MovementPattern), GetFieldFromKey<string>("Exercise", "ExerciseID", ExerciseID, "MovementPattern"));
         }
 
         public MuscleGroup GetExerciseTargetMuscle(string ExerciseID)
         {
-            return (MuscleGroup)EnumDefinitions.Parse(typeof(MuscleGroup), GetFieldFromKey<string>("Exercise", "ExerciseID", ExerciseID, "TargetMuscle"));
+            return (MuscleGroup)Enum.Parse(typeof(MuscleGroup), GetFieldFromKey<string>("Exercise", "ExerciseID", ExerciseID, "TargetMuscle"));
         }
 
         public string GetExerciseDetails(string ExerciseID)
@@ -361,33 +469,12 @@ namespace NEA
 
         // Returns a list of all the available equipment the user has
 
-        public string[] GetUserAvailableEquipment(string UserID)
+        public Equipment[] GetUserAvailableEquipment(string userID)
         {
-            List<string> Equipments = new List<string>();
-
-            using (var connection = new SqliteConnection(connectionString))
-            {
-                connection.Open();
-
-                string sql = @"
-                     SELECT Equipment
-                     FROM UserAvailableEquipment
-                     WHERE UserID = @UserID;";
-
-                using (var command = new SqliteCommand(sql, connection))
-                {
-                    command.Parameters.AddWithValue("@UserID", UserID);
-
-                    using (var reader = command.ExecuteReader())
-                    {
-                        while (reader.Read())
-                        {
-                            Equipments.Add(reader["Equipment"].ToString());
-                        }
-                    }
-                }
-                return Equipments.ToArray();
-            }
+            return Array.ConvertAll(
+                GetMultiValuesInFieldFromKey("UserAvailableEquipment", "UserID", userID, "Equipment"),
+                value => (Equipment)Enum.Parse(typeof(Equipment), value)
+            );
         }
 
         // EXERCISE-AVAILABLE-EQUIPMENT METHODS
@@ -416,34 +503,14 @@ namespace NEA
         }
 
         // Returns a list of all the equipment for which an exercise supports 
-        public string[] GetExerciseAvailableEquipment(string ExerciseID)
+        public Equipment[] GetExerciseAvailableEquipment(string exerciseID)
         {
-            List<string> Equipments = new List<string>();
-
-            using (var connection = new SqliteConnection(connectionString))
-            {
-                connection.Open();
-
-                string sql = @"
-                     SELECT Equipment
-                     FROM UserAvailableEquipment
-                     WHERE ExerciseID = @ExerciseID;";
-
-                using (var command = new SqliteCommand(sql, connection))
-                {
-                    command.Parameters.AddWithValue("@ExerciseID", ExerciseID);
-
-                    using (var reader = command.ExecuteReader())
-                    {
-                        while (reader.Read())
-                        {
-                            Equipments.Add(reader["Equipment"].ToString());
-                        }
-                    }
-                }
-                return Equipments.ToArray();
-            }
+            return Array.ConvertAll(
+                GetMultiValuesInFieldFromKey("ExerciseAvailableEquipment", "ExerciseID", exerciseID, "Equipment"),
+                value => (Equipment)Enum.Parse(typeof(Equipment), value)
+            );
         }
+
 
         // USER-SET-TARGETS METHODS
 
@@ -483,7 +550,7 @@ namespace NEA
                 connection.Open();
 
                 string sql = @"
-                REMOVE FROM UserRepBasedSetTarget WHERE UserID = @UserID AND ExerciseID = @Exercise";
+                DELETE FROM UserRepBasedSetTarget WHERE UserID = @UserID AND ExerciseID = @Exercise";
 
                 using (var command = new SqliteCommand(sql, connection))
                 {
@@ -563,20 +630,22 @@ namespace NEA
             }
         }
 
+        // TO DO - MAKE TABLE ACOUNT FOR EXERCISE PATTERNS
         public TimedExercise GetTargetsForUserTimedExercise(string UserID, string ExerciseID)
         {
             string PK = GetKeyFromTwoFields("UserTimedTargets", "UserTimedTargetsID", "UserID", UserID, "ExerciseID", ExerciseID);
-            float weight = GetFieldFromKey<float>("UserTimedTargets", "UserTimedTargetsID", PK, "Weight");
-            float speed = GetFieldFromKey<float>("UserTimedTargets", "UserTimedTargetsID", PK, "Speed");
-            float duration = GetFieldFromKey<float>("UserTimedTargets", "UserTimedTargetsID", PK, "Duration");
+            double weight = GetFieldFromKey<double>("UserTimedTargets", "UserTimedTargetsID", PK, "Weight");
+            double speed = GetFieldFromKey<double>("UserTimedTargets", "UserTimedTargetsID", PK, "Speed");
+            int duration = GetFieldFromKey<int>("UserTimedTargets", "UserTimedTargetsID", PK, "Duration");
             int RestDuration = GetFieldFromKey<int>("UserTimedTargets", "UserTimedTargetsID", PK, "RestDuration");
 
             string exerciseName = GetExerciseName(ExerciseID);
             string exerciseDescription = GetExerciseDetails(ExerciseID);
             MuscleGroup exerciseTargetMuscle = GetExerciseTargetMuscle(ExerciseID);
+            MovementPattern movementPattern = GetExerciseMovementPattern(ExerciseID);
             ExerciseType exerciseType = GetExerciseType(ExerciseID);
 
-            TimedExercise timedExercise = new TimedExercise(exerciseName, exerciseDescription, exerciseType, exerciseTargetMuscle,
+            TimedExercise timedExercise = new TimedExercise(exerciseName, exerciseDescription, exerciseType, movementPattern, exerciseTargetMuscle,
                 RestDuration, weight, speed, duration);
 
             return timedExercise;
@@ -586,7 +655,7 @@ namespace NEA
 
         public void AddWorkout(string UserID, DateTime Date, bool Completed, WorkoutType workoutType)
         {
-            string sqlDateText = Date.ToString("yyyy-MM-DD HH:mm:ss", CultureInfo.InvariantCulture);
+            string sqlDateText = DateToString(Date);
             int Completed_Int = Completed ? 1 : 0;
             using (var connection = new SqliteConnection(connectionString))
             {
@@ -611,44 +680,33 @@ namespace NEA
             }
         }
 
-        public DateTime? GetMostRecentTimedExerciseDate(string userID, Exercise exercise)
+        public void RemoveWorkout(Workout workout, User user)
         {
-            bool repBased = false;
+           string workoutDate = Convert.ToString(workout.Date);
+           string userID = user.UserID;
+           int WorkoutID = Convert.ToInt16(GetKeyFromTwoFields("Workout", "WorkoutID", "Date", workoutDate, "UserID", userID));
 
-            if (exercise is RepBasedExercise)
-            {
-                repBased = true;
-            }
-
-            using (SqliteConnection connection =
-                new SqliteConnection(connectionString))
+            using (SqliteConnection connection = new SqliteConnection(connectionString))
             {
                 connection.Open();
 
-                string query = @"
-                SELECT MAX(w.Date)
-                FROM @TableName AS t
-                INNER JOIN Workout AS w
-                ON t.WorkoutID = w.WorkoutID
-                WHERE t.ExerciseID = @ExerciseID
-                AND w.UserID = @UserID
-                AND w.Completed = 1;";
-
-                using (SqliteCommand command =
-                    new SqliteCommand(query, connection))
+                using (SqliteTransaction transaction = connection.BeginTransaction())
                 {
-                    command.Parameters.AddWithValue("@ExerciseID", exercise.ExerciseID);
-                    command.Parameters.AddWithValue("@UserID", userID);
-                    command.Parameters.AddWithValue("@TableName", repBased ? "UserRepBasedexercise" : "UserTimedExercise");
+                    string query = @"                      
+                    DELETE FROM WorkoutRepBasedSet WHERE WorkoutID = @WorkoutID;
 
-                    object result = command.ExecuteScalar();
+                    DELETE FROM WorkoutTimedExercise WHERE WorkoutID = @WorkoutID;
+                
+                    DELETE FROM Workout WHERE WorkoutID = @WorkoutID;
+                    ";
 
-                    if (result == null || result == DBNull.Value)
+                    using (SqliteCommand command = new SqliteCommand(query, connection, transaction))
                     {
-                        return null;
+                        command.Parameters.AddWithValue("@WorkoutID", WorkoutID);
+                        command.ExecuteNonQuery();
                     }
 
-                    return StringToDate(result);
+                    transaction.Commit();
                 }
             }
         }
@@ -686,6 +744,77 @@ namespace NEA
             }
         }
 
+        public DateTime? GetMostRecentExerciseDate(string userID, Exercise exercise)
+        {
+
+            string tableName = exercise is RepBasedExercise ? "UserRepBasedExercise" : "UserTimedExercise";
+
+            using (SqliteConnection connection =
+                new SqliteConnection(connectionString))
+            {
+                connection.Open();
+
+                string query = @"
+                SELECT MAX(w.Date)
+                FROM @TableName AS t
+                INNER JOIN Workout AS w
+                ON t.WorkoutID = w.WorkoutID
+                WHERE t.ExerciseID = @ExerciseID
+                AND w.UserID = @UserID
+                AND w.Completed = 1;";
+
+                using (SqliteCommand command =
+                    new SqliteCommand(query, connection))
+                {
+                    command.Parameters.AddWithValue("@ExerciseID", exercise.ExerciseID);
+                    command.Parameters.AddWithValue("@UserID", userID);
+                    command.Parameters.AddWithValue("@TableName", tableName);
+
+                    object result = command.ExecuteScalar();
+
+                    if (result == null || result == DBNull.Value)
+                    {
+                        return null;
+                    }
+
+                    return StringToDate(result);
+                }
+            }
+        }
+
+        public int GetExerciseCompletionCount(string userID, Exercise exercise, DateTime startDate)
+        {
+            string tableName = exercise is RepBasedExercise? "UserRepBasedExercise" : "UserTimedExercise";
+
+            using (SqliteConnection connection =
+                new SqliteConnection(connectionString))
+            {
+                connection.Open();
+
+                string query = $@"
+                SELECT COUNT(DISTINCT w.WorkoutID)
+                FROM {tableName} AS t
+                INNER JOIN Workout AS w
+                ON t.WorkoutID = w.WorkoutID
+                WHERE t.ExerciseID = @ExerciseID
+                AND w.UserID = @UserID
+                AND w.Completed = 1
+                AND w.Date >= @StartDate
+                AND w.Date <= @EndDate;";
+
+                using (SqliteCommand command =
+                    new SqliteCommand(query, connection))
+                {
+                    command.Parameters.AddWithValue("@ExerciseID", exercise.ExerciseID);
+                    command.Parameters.AddWithValue("@UserID", userID);
+                    command.Parameters.AddWithValue("@StartDate", startDate.ToString("yyyy-MM-dd HH:mm:ss"));
+                    command.Parameters.AddWithValue("@EndDate", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+
+                    return Convert.ToInt32(command.ExecuteScalar());
+                }
+            }
+        }
+
 
         // USER-REP-BASED-SET METHODS
         public void AddRepBasedExerciseToWorkout(int workoutID, RepBasedExercise exercise, int exerciseOrder)
@@ -699,10 +828,10 @@ namespace NEA
                 using (SqliteTransaction transaction = connection.BeginTransaction())
                 {
                     string query = @"
-                INSERT INTO WorkoutRepBasedSet
-                (WorkoutID, ExerciseID, TargetWeight, TargetReps, ExerciseOrder,  RestDuration, Completed) 
-                VALUES
-                (@WorkoutID, @ExerciseID, @TargetWeight, @TargetReps, @ExerciseOrder, @RestDuration, @Completed);";
+                    INSERT INTO WorkoutRepBasedSet
+                    (WorkoutID, ExerciseID, TargetWeight, TargetReps, ExerciseOrder,  RestDuration, Completed) 
+                    VALUES
+                    (@WorkoutID, @ExerciseID, @TargetWeight, @TargetReps, @ExerciseOrder, @RestDuration, @Completed);";
 
                     using (SqliteCommand command =
                         new SqliteCommand(query, connection, transaction))

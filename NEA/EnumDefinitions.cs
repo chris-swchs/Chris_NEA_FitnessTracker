@@ -40,7 +40,8 @@ namespace NEA
         Triceps,
         Forearms,
         Back,
-        Legs
+        Legs,
+        Core
     }
 
     //Contains list of the possible sets of exercise types
@@ -51,6 +52,36 @@ namespace NEA
         Cardio,
         Balance,
         Pylometric
+    }
+
+    public enum MovementPattern
+    {
+        VerticalPull,
+        HorizontalPush,
+        VerticalPush,
+        HorizontalPull,
+        HorizontalAbduction,
+        HorizontalAdduction,
+        ElbowExtension,
+        ElbowFlexion,
+        ShoulderAbduction,
+        ShoulderFlexion,
+        Lunge,
+        HipExtension,
+        HipHinge,
+        HipAdduction,
+        HipAbduction,
+        Squat,
+        AnklePlantarFlexion,
+        CoreFlexion,
+        CoreStabilisation,
+        CoreRotation,
+        WristExtension,
+        WristFlexion,
+        Running,
+        Cycling,
+        Rowing,
+        Other
     }
 
     //Contains list of the possible sets of workout types
@@ -110,14 +141,116 @@ namespace NEA
     public static class EnumDefinitions
     {
         // TO DO - Make it return linked  list of muscle groups
-        public static int GetWorkoutTypeMuscleGroups(WorkoutType workoutType)
+        public static MainMuscleGroup[] GetWorkoutTypeMainMuscleGroups(WorkoutType workoutType)
         {
             switch (workoutType)
             {
+                case WorkoutType.FullBody:
+                    return new MainMuscleGroup[] { MainMuscleGroup.Chest, MainMuscleGroup.Shoulders, MainMuscleGroup.Biceps, MainMuscleGroup.Triceps, MainMuscleGroup.Forearms, MainMuscleGroup.Back, MainMuscleGroup.Legs, MainMuscleGroup.Core };
+
+                case WorkoutType.UpperBody:
+                    return new MainMuscleGroup[] { MainMuscleGroup.Chest, MainMuscleGroup.Shoulders, MainMuscleGroup.Biceps, MainMuscleGroup.Triceps, MainMuscleGroup.Forearms, MainMuscleGroup.Back, MainMuscleGroup.Core };
+
+                case WorkoutType.LowerBody:
+                    return new MainMuscleGroup[] { MainMuscleGroup.Legs };
+
+                case WorkoutType.Push:
+                    return new MainMuscleGroup[] { MainMuscleGroup.Chest, MainMuscleGroup.Shoulders, MainMuscleGroup.Triceps };
+
                 case WorkoutType.Pull:
-                    return 999;
+                    return new MainMuscleGroup[] { MainMuscleGroup.Back, MainMuscleGroup.Biceps, MainMuscleGroup.Forearms, MainMuscleGroup.Shoulders };
+
+                case WorkoutType.Legs:
+                    return new MainMuscleGroup[] { MainMuscleGroup.Legs };
+
+                case WorkoutType.Core:
+                    return new MainMuscleGroup[] { MainMuscleGroup.Core };
+
+                case WorkoutType.Cardio:
+                    return new MainMuscleGroup[] { MainMuscleGroup.Legs };
+
+                case WorkoutType.Mobility:
+                    return new MainMuscleGroup[] { MainMuscleGroup.Chest, MainMuscleGroup.Shoulders, MainMuscleGroup.Biceps, MainMuscleGroup.Triceps, MainMuscleGroup.Forearms, MainMuscleGroup.Back, MainMuscleGroup.Legs, MainMuscleGroup.Core };
+
                 default:
-                    return 3;
+                    return new MainMuscleGroup[] { };
+            }
+        }
+
+        public static MuscleGroup[] GetMuscleGroupsFromMain(MainMuscleGroup mainMuscleGroup)
+        {
+            switch (mainMuscleGroup)
+            {
+                case MainMuscleGroup.Chest:
+                    return new MuscleGroup[] { MuscleGroup.UpperChest, MuscleGroup.LowerChest };
+
+                case MainMuscleGroup.Shoulders:
+                    return new MuscleGroup[] { MuscleGroup.FrontShoulders, MuscleGroup.SideShoulders, MuscleGroup.RearShoulders };
+
+                case MainMuscleGroup.Biceps:
+                    return new MuscleGroup[] { MuscleGroup.Biceps };
+
+                case MainMuscleGroup.Triceps:
+                    return new MuscleGroup[] { MuscleGroup.Triceps };
+
+                case MainMuscleGroup.Forearms:
+                    return new MuscleGroup[] { MuscleGroup.Forearms };
+
+                case MainMuscleGroup.Back:
+                    return new MuscleGroup[] { MuscleGroup.UpperBack, MuscleGroup.LowerBack };
+
+                case MainMuscleGroup.Legs:
+                    return new MuscleGroup[] { MuscleGroup.Quads, MuscleGroup.Hamstrings, MuscleGroup.Glutes, MuscleGroup.Adductors, MuscleGroup.Abductors, MuscleGroup.Calves };
+
+                case MainMuscleGroup.Core:
+                    return new MuscleGroup[] { MuscleGroup.UpperCore, MuscleGroup.LowerCore, MuscleGroup.Obliques };
+
+                default:
+                    return new MuscleGroup[] { };
+            }
+        }
+
+        public static MainMuscleGroup GetMainMuscleGroup(MuscleGroup muscleGroup)
+        {
+            switch (muscleGroup)
+            {
+                case MuscleGroup.UpperChest:
+                case MuscleGroup.LowerChest:
+                    return MainMuscleGroup.Chest;
+
+                case MuscleGroup.FrontShoulders:
+                case MuscleGroup.SideShoulders:
+                case MuscleGroup.RearShoulders:
+                    return MainMuscleGroup.Shoulders;
+
+                case MuscleGroup.Biceps:
+                    return MainMuscleGroup.Biceps;
+
+                case MuscleGroup.Triceps:
+                    return MainMuscleGroup.Triceps;
+
+                case MuscleGroup.Forearms:
+                    return MainMuscleGroup.Forearms;
+
+                case MuscleGroup.UpperBack:
+                case MuscleGroup.LowerBack:
+                    return MainMuscleGroup.Back;
+
+                case MuscleGroup.Quads:
+                case MuscleGroup.Hamstrings:
+                case MuscleGroup.Glutes:
+                case MuscleGroup.Adductors:
+                case MuscleGroup.Abductors:
+                case MuscleGroup.Calves:
+                    return MainMuscleGroup.Legs;
+
+                case MuscleGroup.UpperCore:
+                case MuscleGroup.LowerCore:
+                case MuscleGroup.Obliques:
+                    return MainMuscleGroup.Core;
+
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(muscleGroup));
             }
         }
     }

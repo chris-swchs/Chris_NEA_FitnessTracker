@@ -8,18 +8,18 @@ namespace NEA.Models.Entities
 {
     public class TimedExercise : Exercise
     {
-        public float Duration { get; set; }
-        public float Weight { get; set; }
-        public float Speed { get; set; }
-        public TimedExercise(string exerciseName, string exerciseDescription, ExerciseType exerciseType, MuscleGroup targetMuscle, int restDuration, float weight, float speed, float duration)
-            : base(exerciseName, exerciseDescription, exerciseType, targetMuscle, restDuration)
+        public int Duration { get; set; }
+        public double Weight { get; set; }
+        public double Speed { get; set; }
+        public TimedExercise(string exerciseName, string exerciseDescription, ExerciseType exerciseType, MovementPattern movementPattern, MuscleGroup targetMuscle, int restDuration, double weight, double speed, int duration)
+            : base(exerciseName, exerciseDescription, exerciseType, movementPattern, targetMuscle, restDuration)
         {
             Duration = duration;
             Weight = weight;
             Speed = speed;
         }
 
-        public override float GetEstimatedDuration()
+        public override double GetEstimatedDuration()
         {
             return Duration + RestDuration;
         }

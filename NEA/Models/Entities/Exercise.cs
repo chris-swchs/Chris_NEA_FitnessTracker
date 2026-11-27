@@ -11,18 +11,34 @@ namespace NEA.Models.Entities
         public int ExerciseID { get; set; }
         public string ExerciseName { get; set; }
         public string ExerciseDescription { get; set; }
-        ExerciseType ExerciseType { get; set; }
-        MuscleGroup TargetMuscle {  get; set; }
+        public ExerciseType ExerciseType { get; set; }
+        public MovementPattern MovementPattern { get; set; }
+        public MuscleGroup TargetMuscle {  get; set; }
         public bool Completed { get; private set; }
         public int RestDuration { get; set; }
 
-        public Exercise(string exerciseName, string exerciseDescription, ExerciseType exerciseType, MuscleGroup targetMuscle, int restDuration)
+        public Dictionary<MuscleGroup, double> SecondaryMuscleGroups { get; private set; }
+        public Exercise(string exerciseName, string exerciseDescription, ExerciseType exerciseType, MovementPattern movementPattern, MuscleGroup targetMuscle, int restDuration)
         {
             ExerciseName = exerciseName;
             ExerciseDescription = exerciseDescription;
             ExerciseType = exerciseType;
             TargetMuscle = targetMuscle;
             RestDuration = restDuration;
+            MovementPattern = movementPattern;
+
+            Dictionary<MuscleGroup, double> contributions;
+
+            if (ExerciseSecondaryMuscleDefinitions.SecondaryMuscleGroups.TryGetValue(
+                exerciseName, out contributions))
+            {
+                SecondaryMuscleGroups =
+                    new Dictionary<MuscleGroup, double>(contributions);
+            }
+            else
+            {
+                SecondaryMuscleGroups = new Dictionary<MuscleGroup, double>();
+            }
         }
 
 
@@ -31,9 +47,14 @@ namespace NEA.Models.Entities
             Completed = true;
         }
 
-        public virtual float GetEstimatedDuration()
+        public bool isCompound()
         {
-            return 0;
+            return SecondaryMuscleGroups.Count >= 2;
+        }
+
+        public virtual double GetEstimatedDuration()
+        {
+            return 5.0;
         }
     }
 }
