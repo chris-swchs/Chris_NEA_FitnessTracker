@@ -11,7 +11,7 @@ namespace NEA.Models.Entities
         public float Weight { get; set; }
         public int Reps { get; set; }
         public float RestDuration { get; set; }
-        public bool Completed { get; private set; }
+        public CompletionStatus Completed { get; private set; }
         public Set(float weight, int reps, float restDuration)
         {
             Weight = weight;
@@ -21,7 +21,11 @@ namespace NEA.Models.Entities
 
         public void MarkCompleted()
         {
-            Completed = true;
+            Completed = CompletionStatus.Completed;
+        }
+        public void MarkFailed()
+        {
+            Completed = CompletionStatus.Completed;
         }
     }
 }

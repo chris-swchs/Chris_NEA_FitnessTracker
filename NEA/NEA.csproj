@@ -107,6 +107,7 @@
     </Compile>
     <Compile Include="Services\AcountManager.cs" />
     <Compile Include="Services\ExerciseSelection.cs" />
+    <Compile Include="Services\ProgressAnalysi.cs" />
     <Compile Include="SignupForm.cs">
       <SubType>Form</SubType>
     </Compile>

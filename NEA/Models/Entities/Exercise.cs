@@ -14,7 +14,7 @@ namespace NEA.Models.Entities
         public ExerciseType ExerciseType { get; set; }
         public MovementPattern MovementPattern { get; set; }
         public MuscleGroup TargetMuscle {  get; set; }
-        public bool Completed { get; private set; }
+        public CompletionStatus Completed { get; private set; }
         public int RestDuration { get; set; }
 
         public Dictionary<MuscleGroup, double> SecondaryMuscleGroups { get; private set; }
@@ -26,6 +26,7 @@ namespace NEA.Models.Entities
             TargetMuscle = targetMuscle;
             RestDuration = restDuration;
             MovementPattern = movementPattern;
+            Completed = CompletionStatus.Pending;
 
             Dictionary<MuscleGroup, double> contributions;
 
@@ -44,7 +45,11 @@ namespace NEA.Models.Entities
 
         public void MarkCompleted()
         {
-            Completed = true;
+            Completed = CompletionStatus.Completed;
+        }
+        public void MarkFailed()
+        {
+            Completed = CompletionStatus.Failed;
         }
 
         public bool isCompound()

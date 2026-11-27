@@ -136,6 +136,13 @@ namespace NEA
         Moderate,
         Hard
     }
+    public enum CompletionStatus
+    {
+        Pending,
+        Completed,
+        Failed
+    }
+
 
     //  Contains functions for gathering dater related to a defined enum within the program
     public static class EnumDefinitions

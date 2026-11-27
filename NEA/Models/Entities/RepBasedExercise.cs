@@ -21,7 +21,7 @@ namespace NEA.Models.Entities
             int completedCount = 0;
             foreach (Set set in Sets)
             {
-                if (set.Completed == true)
+                if (set.Completed == CompletionStatus.Completed)
                 {
                     completedCount++;
                 }
