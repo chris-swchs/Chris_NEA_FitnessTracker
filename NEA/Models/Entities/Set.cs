@@ -8,11 +8,11 @@ namespace NEA.Models.Entities
 {
     public class Set
     {
-        public float Weight { get; set; }
+        public double Weight { get; set; }
         public int Reps { get; set; }
-        public float RestDuration { get; set; }
+        public double RestDuration { get; set; }
         public CompletionStatus Completed { get; private set; }
-        public Set(float weight, int reps, float restDuration)
+        public Set(double weight, int reps, double restDuration)
         {
             Weight = weight;
             Reps = reps;
