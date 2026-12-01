@@ -94,6 +94,7 @@
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="ArrayExtensions.cs" />
     <Compile Include="CompatibilityDefinitions.cs" />
     <Compile Include="CompatibilityMatrix.cs" />
     <Compile Include="EnumDefinitions.cs" />
@@ -106,6 +107,7 @@
       <DependentUpon>LoginForm.cs</DependentUpon>
     </Compile>
     <Compile Include="Services\AcountManager.cs" />
+    <Compile Include="Services\ExerciseOrdering.cs" />
     <Compile Include="Services\ExerciseSelection.cs" />
     <Compile Include="Services\ProgressAnalysi.cs" />
     <Compile Include="SignupForm.cs">

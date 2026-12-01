@@ -21,6 +21,7 @@ namespace NEA
            ExerciseType_Goal
         { get; private set; }
 
+
         static CompatibilityDefinitions()
         {
             WorkoutType_Goal =
