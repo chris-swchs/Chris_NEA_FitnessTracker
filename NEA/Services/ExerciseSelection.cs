@@ -16,52 +16,67 @@ namespace NEA.Services
         private static readonly Random random = new Random();
 
         // Constants
-        const double MinimumScoreForVariance = 2.0;
         const double totalMuscleCoverageScalar = 6.0;
 
-        // TO DO: Retrieve exercise library from database
-        private static Exercise[] ExerciseLibrary = new Exercise[0];
         public static void SendDatabase(DatabaseManager DB)
         {
             db = DB;
         }
+
+        // exercise selection main controller
         public static Exercise [] RunAlgorithm(User user, WorkoutType workoutType, MuscleGroup[] selectedMuscleGroups, WorkoutSchedule previousWorkoutSchedule, double maximumVariance)
         {
             bool continueAlgorithm = true;
 
-            UserSettings settings = user.GetSettings();
+            UserSettings settings = user.Settings;
             Workout[] previousWorkouts = previousWorkoutSchedule != null ? previousWorkoutSchedule.GetWorkouts() : null;
 
             CustomLinkedList<Exercise> selectedExercises = new CustomLinkedList<Exercise>();
+
+            // only want to consider exercises the user can actually do / is part of the workout type
             Exercise[] eligibileExercises = FindEligibleExercises(selectedMuscleGroups, settings);
 
             Dictionary<MuscleGroup, double> muscleCoverages = InitialiseMuscleCoverages(selectedMuscleGroups);
             Dictionary<MuscleGroup, double> targetMuscleCoverage = CalculateTargetCoverage(muscleCoverages, settings);
 ;
             Dictionary<Exercise, double> staticScores = CalculateStaticScores(eligibileExercises, user, settings);
+            
+            // only calculate regeneration scores if user is regenerating the schedule
             Dictionary<Exercise, double> regenerationScores = previousWorkoutSchedule != null 
                 ? CalculateRegenerationScores(eligibileExercises,previousWorkouts , maximumVariance) : null;
 
-            double preferredSessionDuration = settings.PreferredSessionDuration;
+            // convert from minutes to seconds
+            double preferredSessionDuration = settings.PreferredSessionDuration * 60;
             double totalDuration = 0;
 
-            while(continueAlgorithm & eligibileExercises.Length > 0)
+            Dictionary<Exercise, double> estimatedDurations = new Dictionary<Exercise, double>();
+
+            // retrieve estimated
+            foreach (Exercise exercise in eligibileExercises)
+            {
+                estimatedDurations[exercise] = CalculateEstimatedDuration(user, exercise);
+            }
+
+            while (continueAlgorithm & eligibileExercises.Length > 0)
             {
                 continueAlgorithm = false;
                 double highestScore = Double.NegativeInfinity;
                 Exercise highestScoreExercise = null;
 
-                foreach(Exercise exercise in eligibileExercises)
-                {
+                foreach (Exercise exercise in eligibileExercises)
+                {   
+                    // exercises which have already been selected are set to null and should not be considered again
                     if (exercise == null)
                         continue;
 
-                    if (totalDuration + exercise.GetEstimatedDuration() <= preferredSessionDuration)
+                    // check if exercise can actually fit into time range
+                    if (totalDuration + estimatedDurations[exercise] <= preferredSessionDuration)
                     {
                         continueAlgorithm = true;
 
-                        double score = CalculateExerciseScore(exercise, settings, selectedExercises.ToArray(), muscleCoverages, 
-                            targetMuscleCoverage, staticScores, regenerationScores);
+                        double score = CalculateExerciseScore(exercise, settings, selectedExercises.ToArray(), muscleCoverages, targetMuscleCoverage, staticScores, regenerationScores);
+
+                        // choose exercise with the highest score
                         if (score > highestScore)
                         {
                             highestScore = score;
@@ -70,31 +85,40 @@ namespace NEA.Services
                     }
                 }
 
+                // check a valid exercise has actually been found
+
                 if (highestScoreExercise != null)
                 {
                     int index = Array.IndexOf(eligibileExercises, highestScoreExercise);
 
+                    // make exercise featued in workout
                     selectedExercises.Append(highestScoreExercise);
+
+                    // algorithm should no longer consider this exercise - dont want repeated exercises
                     eligibileExercises[index] = null;
 
                     muscleCoverages = UpdateMuscleCoverages(muscleCoverages, highestScoreExercise);
-                    totalDuration = totalDuration + highestScoreExercise.GetEstimatedDuration();
+                    totalDuration = totalDuration + estimatedDurations[highestScoreExercise];
                 } 
                 else
                 {
+                    // no more exercises left which are worth featuring in workout
                     continueAlgorithm = false;
                 }
             }
 
-            return selectedExercises.ToArray();
+            // return exercises ordered effectively
+            return ExerciseOrdering.RunAlgorithm(selectedExercises.ToArray(), settings);
         }
 
+        // calculate scores which require only static inputs outside of selection loop
         public static Dictionary<Exercise, double> CalculateStaticScores(Exercise[] eligibleExercises, User user, UserSettings settings)
         {
             Dictionary<Exercise, double> staticScores = new Dictionary<Exercise, double>();
 
             foreach (Exercise exercise in eligibleExercises)
             {
+                // local variables
 
                 double PrimaryGoalCompatibility = CompatibilityDefinitions.ExerciseType_Goal.Get(exercise.ExerciseType, settings.PrimaryGoal);
                 double SecondaryGoalCompatibility = CompatibilityDefinitions.ExerciseType_Goal.Get(exercise.ExerciseType, settings.SecondaryGoal);
@@ -104,14 +128,13 @@ namespace NEA.Services
                 int? daysSinceLastUsed = lastExerciseDate.HasValue ? (ApplicationClock.GetCurrentDate() - lastExerciseDate.Value).Days : (int?)null;
                 int completionCount = db.GetExerciseCompletionCount(user.UserID, exercise, ApplicationClock.GetCurrentDate().AddDays(-28));
 
-                // P
+                // formatted equation calculation as pure functions to make it reflect the way its documented, and to make it easier to match a calculation to one which is used in the formula 
+
                 Func<bool, double, double> CompoundisolationInterpolationScore =
                 (Compound, Value) => Compound
                     ? Value
                     : 1.0 - Value;
-                //
-
-                // H
+       
                 Func<int?, double> NoveltyScore = days =>
                        days.HasValue
                            ? 1.0 - Math.Exp(-0.1 * days.Value)
@@ -124,12 +147,12 @@ namespace NEA.Services
                 Func<double, double, double, double> MotivationDisciplineScore =
                     (novelty, consistency, interpolation) =>
                         ((1 - interpolation) * novelty) + (interpolation * consistency);
-                //
-
+       
 
                 Func<double, double, double, double, double> CalculateScore = (Gp, Gs, H, P) =>
                     (1.0 * Gp) + (1.0 * Gs) + (1.0 * H) + (1.0 * P);
 
+                 // calculate final score
 
                 double score = CalculateScore(PrimaryGoalCompatibility, SecondaryGoalCompatibility,
                     MotivationDisciplineScore(NoveltyScore(daysSinceLastUsed), ConsistencyScore(completionCount), settings.MotivationDisciplineInterpolation),
@@ -141,16 +164,21 @@ namespace NEA.Services
             return staticScores;
         }
 
-        // Calculates the dynamic score, then adds it to the rest of the scores
+        // dynamic score calculation - requires inputs which change via the selection loop 
         public static double CalculateExerciseScore(Exercise exercise, UserSettings usersettings, Exercise [] selectedExercises,
             Dictionary<MuscleGroup, double> muscleCoverages, Dictionary<MuscleGroup, double> targetMuscleCoverages,
             Dictionary<Exercise, double> staticScores, Dictionary<Exercise, double> regenerationScores)
         {
+
+            // local variables
+
             double totalMuscleCoverageScore = 0.0;
             double totalOverCoveragePenalty = 0.0;
 
             double regenerationScore = regenerationScores != null? regenerationScores[exercise] : 0.0;
             double staticScore = staticScores[exercise];
+
+            // formatted equation calculation as pure functions to make it reflect the way its documented, and to make it easier to match a calculation to one which is used in the formula 
 
             Dictionary<MuscleGroup, double> Contributions = new Dictionary<MuscleGroup, double>(exercise.SecondaryMuscleGroups);
             Contributions[exercise.TargetMuscle] = 1.0;
@@ -202,6 +230,7 @@ namespace NEA.Services
             Func<double, double, double, double> CalculateDynamicScore = (M, D, O) =>
                (1.0 * M) - (1.0 * D) - (1.0 * O);
 
+            // calculate musce coverage scores / penalties
             foreach (var muscleGroupContribution in Contributions)
             {
 
@@ -225,6 +254,7 @@ namespace NEA.Services
 
             double[] currentVector = GetMuscleContributionVector(exercise);
 
+            // calculate highest similarity
             foreach (Exercise selectedExercise in selectedExercises)
             {
                 double[] selectedVector =
@@ -239,20 +269,19 @@ namespace NEA.Services
             return CalculateDynamicScore(totalMuscleCoverageScore, highestSimilarity, totalOverCoveragePenalty) + regenerationScore + staticScore;
         }
 
+        // calculate scores if schedule is being regenerated
         public static Dictionary<Exercise, double> CalculateRegenerationScores(Exercise[] eligibleExercises, Workout[] previousWorkouts , double maxVariation)
         {
             Dictionary<Exercise, double> regenerationScores = new Dictionary<Exercise, double>();
 
             foreach (var exercise in eligibleExercises)
             {
-
-                int? dayProximity = CalculateExerciseProximity(exercise, previousWorkouts);
-
+                // documented-equation based pure functions
 
                 Func<int?, double> CalculateProximityPenalty = days =>
-                    days.HasValue
-                        ? Math.Exp(-0.5 * days.Value)
-                        : 0.0;
+                   days.HasValue
+                       ? Math.Exp(-0.5 * days.Value)
+                       : 0.0;
 
                 Func<double, double, double> CalculateVariation =
                     (variation, randomValue) =>
@@ -261,14 +290,17 @@ namespace NEA.Services
                 Func<double, double, double> CalculateScore = (V, R) =>
                     V - (1.0 * R);
 
-                double score = CalculateScore(CalculateVariation(maxVariation, random.NextDouble()), CalculateProximityPenalty(dayProximity));
+                // calculate final regeneration score
+                int? dayProximity = CalculateExerciseProximity(exercise, previousWorkouts);
 
+                double score = CalculateScore(CalculateVariation(maxVariation, random.NextDouble()), CalculateProximityPenalty(dayProximity));
                 regenerationScores[exercise] = score;
             }
 
             return regenerationScores;
         }
 
+        // initialise the dictionary format of storing muscle coverage values
         public static Dictionary<MuscleGroup, double> InitialiseMuscleCoverages(MuscleGroup[] selectedMuscleGroups)
         {
             Dictionary<MuscleGroup, double> muscleGroupCoverages = new Dictionary<MuscleGroup, double>();
@@ -282,28 +314,35 @@ namespace NEA.Services
 
         public static Dictionary<MuscleGroup, double> CalculateTargetCoverage(Dictionary<MuscleGroup, double> muscleCoverages, UserSettings settings)
         {
+            // documented-equation based pure functions
+
+            Func<double, double, double> CalculateTotalMuscleCoverage = (preferredSessionDuration, scalar) =>
+                preferredSessionDuration / scalar;
+
+            Func<double, double, double> CalculatePercentageShare = (weighting, totalWeighting) =>
+                weighting / totalWeighting;
+
+            Func<double, double, double> CalculateTargetCoverage = (TotalMuscleCoverage, PercentageShare) =>
+                TotalMuscleCoverage * PercentageShare;
+
+            // initialising starting values
+
             Dictionary<MuscleGroup, double> targetMuscleCoverages = new Dictionary<MuscleGroup, double>();
             Dictionary<MuscleGroup, double> muscleCoveragesWeightings = new Dictionary<MuscleGroup, double>();
             double totalWeight = 0.0;
 
             foreach (var muscleGroupCoverage in muscleCoverages)
             {
+                // ensure main muscle group priority gets higher proportion of coverage
                 double weight = EnumDefinitions.GetMainMuscleGroup(muscleGroupCoverage.Key) == settings.MainMuscleGroupPriority ? 1.25 : 1;
+
                 totalWeight += weight;
                 muscleCoveragesWeightings[muscleGroupCoverage.Key] = weight;
             }
 
-            foreach (var muscleGroup in  muscleCoverages.Keys)
+            // calculate target coverage for each muscle group
+            foreach (var muscleGroup in muscleCoverages.Keys)
             {
-                Func<double, double, double> CalculateTotalMuscleCoverage = (preferredSessionDuration, scalar) =>
-                    preferredSessionDuration/scalar;
-
-                Func<double, double, double> CalculatePercentageShare = (weighting, totalWeighting) =>
-                    weighting / totalWeighting;
-
-                Func<double, double, double> CalculateTargetCoverage = (TotalMuscleCoverage, PercentageShare) =>
-                    TotalMuscleCoverage * PercentageShare;
-
                 targetMuscleCoverages[muscleGroup] = CalculateTargetCoverage(CalculateTotalMuscleCoverage(settings.PreferredSessionDuration, totalMuscleCoverageScalar),
                     CalculatePercentageShare(muscleCoveragesWeightings[muscleGroup], totalWeight));
             }
@@ -311,6 +350,7 @@ namespace NEA.Services
             return targetMuscleCoverages;
         }
 
+        // handles updating coverages with the dictionary format
         public static Dictionary<MuscleGroup, double> UpdateMuscleCoverages(Dictionary<MuscleGroup, double> muscleCoverages,Exercise selectedExercise)
         {
             if (muscleCoverages.ContainsKey(selectedExercise.TargetMuscle))
@@ -318,10 +358,11 @@ namespace NEA.Services
                 muscleCoverages[selectedExercise.TargetMuscle] += 1.0;
             }
 
+            // secondary muscle groups should have coverage contributions, but only to extent of its actual contribution within the exercise
             foreach (var contribution in selectedExercise.SecondaryMuscleGroups)
             {
                 if (muscleCoverages.ContainsKey(contribution.Key)
-                    && contribution.Key != selectedExercise.TargetMuscle)
+                    & contribution.Key != selectedExercise.TargetMuscle)
                 {
                     muscleCoverages[contribution.Key] += contribution.Value;
                 }
@@ -330,14 +371,20 @@ namespace NEA.Services
             return muscleCoverages;
         }
 
+        // retrieve exercises which the user can actually perform with their available equipment, and has a target muscle group apart of the workout type
         public static Exercise[] FindEligibleExercises(MuscleGroup[] selectedMuscleGroups, UserSettings settings)
         {
+            Exercise[] ExerciseLibrary = db.GetExerciseLibrary();
             CustomLinkedList<Exercise> eligibleExercises = new CustomLinkedList<Exercise>();
 
             foreach (Exercise exercise in ExerciseLibrary)
             {
                 Equipment[] userEquipment = settings.AvailableEquipment;
-                bool equipmentEligible = db.GetExerciseAvailableEquipment(exercise.ExerciseName).All(equipment => userEquipment.Contains(equipment));
+
+                // retrieve from database exercise's required equipment and check if user contains that equipment 
+                bool equipmentEligible = db.GetExerciseAvailableEquipment(exercise.ExerciseID).All(equipment => userEquipment.Contains(equipment));
+
+                // check if exercise's target muscle is part of workout type
                 bool muscleGroupEligible = selectedMuscleGroups.Contains(exercise.TargetMuscle);
 
                 if (muscleGroupEligible & equipmentEligible)
@@ -348,7 +395,6 @@ namespace NEA.Services
             return eligibleExercises.ToArray();
         }
 
-        // Make sure it also acounts for ensuring exercise is completed
         private static int CalculateExerciseProximity(Exercise currentExercise, Workout [] workouts)
         {
             if (workouts == null)
@@ -357,6 +403,7 @@ namespace NEA.Services
             int? closestDays = null;
             DateTime currentDate = ApplicationClock.GetCurrentDate();
 
+            // loop through each workout and find the one with the closest number of days
             foreach (var workout in workouts)
             {
                 foreach (Exercise exercise in workout.Exercises.ToArray())
@@ -364,6 +411,7 @@ namespace NEA.Services
                     if (currentExercise.ExerciseName != exercise.ExerciseName)
                         continue;
 
+                    // want the difference of days in terms of range
                     int days = Math.Abs((workout.Date.Date - currentDate.Date).Days);
 
                     if (!closestDays.HasValue || days < closestDays.Value)
@@ -373,6 +421,7 @@ namespace NEA.Services
                 }
             }
 
+            // no penalty will be recieved - produces a very small value
             if (!closestDays.HasValue)
                 return 100000;
 
@@ -401,6 +450,37 @@ namespace NEA.Services
             }
 
             return contributions;
+        }
+
+        private static double CalculateEstimatedDuration(User user, Exercise exercise)
+        {
+            if (exercise is RepBasedExercise repbasedExercise)
+            {
+                // can only retrieve estimated duration if targets already exist
+                Set[] targets = db.GetTargetsForUserSets(user.UserID, exercise.ExerciseID);
+
+                if (targets != null)
+                {
+                    repbasedExercise.UpdateSets(targets);
+                }
+
+                return repbasedExercise.GetEstimatedDuration();
+            }
+
+            else if (exercise is TimedExercise timedExercise)
+            {
+                // can only retrieve estimated duration if targets already exist
+                TimedExercise targets = db.GetTargetsForUserTimedExercise(user.UserID, exercise.ExerciseID);
+
+                if (targets != null)
+                {
+                    return targets.GetEstimatedDuration();
+                }
+
+                return timedExercise.GetEstimatedDuration();
+            }
+
+            return exercise.GetEstimatedDuration();
         }
     }
 }

@@ -20,30 +20,31 @@ namespace NEA
 
         private void btnLogin_Click(object sender, EventArgs e)
         {
-            using (LoginForm frm = new LoginForm())
-            {
-                this.Hide();
+            this.Hide();
 
-                try
+            using (LoginForm loginForm = new LoginForm())
+            {
+                if (loginForm.ShowDialog() == DialogResult.OK)
                 {
-                    frm.ShowDialog(this);
-                }
-                finally
-                {
-                    this.Show();
+                    using (WorkoutScheduleForm workoutScheduleForm = new WorkoutScheduleForm())
+                    {
+                        workoutScheduleForm.ShowDialog();
+                    }
                 }
             }
+
+            this.Show();
         }
 
         private void btnCreateAcount_Click(object sender, EventArgs e)
         {
-            using (SignupForm frm = new SignupForm())
+            using (SignupForm form = new SignupForm())
             {
                 this.Hide();
 
                 try
                 {
-                    frm.ShowDialog(this);
+                    form.ShowDialog(this);
                 }
                 finally
                 {

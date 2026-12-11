@@ -40,9 +40,10 @@ namespace NEA.Forms
             if (validity == "Valid")
             {
                 // Successfully logged in
-                Console.WriteLine("logged in");
-                AcountManager.InitialiseLogin(usernameOrEmail, password);
-                // Open up main menu (not been implemented yet)    
+                AcountManager.InitialiseLogin(usernameOrEmail, password);      
+
+                this.DialogResult = DialogResult.OK;
+                this.Close();
             }
             else
             {

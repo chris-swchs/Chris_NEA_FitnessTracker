@@ -1,6 +1,7 @@
 ﻿using NEA.Models.Entities;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows.Forms;
 
 namespace NEA.Services
@@ -17,39 +18,33 @@ namespace NEA.Services
         {
             db = DB;
         }
-        public static Dictionary<DateTime, WorkoutType> RunAlgorithm(User user, Dictionary<DateTime, WorkoutType> WorkoutSlots, Dictionary<DateTime, WorkoutType> previousScheduleSlots, double maximumVariance)
+        public static Dictionary<DateTime, WorkoutType> RunAlgorithm(User user, Dictionary<DateTime, WorkoutType> WorkoutSlots, 
+            Dictionary<DateTime, WorkoutType> previousScheduleSlots, Dictionary<DateTime, WorkoutType> preservedWorkoutSlots, double maximumVariance)
         {
-            // TO DO
-            // Workout schedule function which converts its workouts to workout slots
-            // Function which orders elements in dictionary by date
-            // Add completed workout schedule slots to the workout slots so the formula takes it into acount
+            Dictionary<DateTime, WorkoutType> accountedWorkouts = new Dictionary<DateTime, WorkoutType>(preservedWorkoutSlots);
 
             // Dates of workouts have been defined, but the workout type assigned to the date has not
             Dictionary<DateTime, WorkoutType> assignedWorkouts = new Dictionary<DateTime, WorkoutType>();
 
             // Loops through each workout date
-            foreach (var slot in WorkoutSlots)
+            foreach (var slot in WorkoutSlots.OrderBy(slot => slot.Key))
             {
-                Console.WriteLine(slot.Key);
                 double HighestScore = Double.NegativeInfinity;
                 // Cant be set to null - just incase (score > HighScore) condition is never met
                 WorkoutType HighestScoreWorkoutType = WorkoutType.Push;
                 foreach (WorkoutType workoutType in Enum.GetValues(typeof(WorkoutType)))
                 {
-                    double score = CalculateWorkoutTypeScore(workoutType, user, assignedWorkouts, previousScheduleSlots, slot, maximumVariance);
+                    double score = CalculateWorkoutTypeScore(workoutType, user, accountedWorkouts, previousScheduleSlots, slot, maximumVariance);
                     if (score > HighestScore)
                     {
                         HighestScoreWorkoutType = workoutType;
                         HighestScore = score;
                     }
-                     Console.WriteLine($"{workoutType} {score}");
                 }
                 assignedWorkouts[slot.Key] = HighestScoreWorkoutType;
+                accountedWorkouts[slot.Key] = HighestScoreWorkoutType;
             }
-            foreach (var workout in assignedWorkouts)
-            {
-                Console.WriteLine($"{workout.Key:yyyy-MM-dd}: {workout.Value}");
-            }
+
             return assignedWorkouts;
         }
 
@@ -60,11 +55,11 @@ namespace NEA.Services
                 return 0.0;
 
             int? closestDays = null;
-            DateTime currentDate = DateTime.Now;
+            DateTime currentDate = ApplicationClock.GetCurrentDate();
 
             foreach (var previousWorkout in previousScheduleSlots)
             {
-                if (previousWorkout.Key.Date <= currentDate.Date)
+                if (previousWorkout.Key.Date < currentDate.Date)
                     continue;
 
                 if (previousWorkout.Value != workoutType)
@@ -90,7 +85,7 @@ namespace NEA.Services
             Dictionary<DateTime, WorkoutType> assignedWorkouts, Dictionary<DateTime, WorkoutType> previousScheduleSlots,
             KeyValuePair<DateTime, WorkoutType> currentSlot, double maximumVariance)
         {
-            UserSettings settings = user.GetSettings();
+            UserSettings settings = user.Settings;
             
             // Takes into acount 4 settings, prmary goal, sconday goal, muscle priority
             double PrimaryGoalCompatibility = CompatibilityDefinitions.WorkoutType_Goal.Get(workoutType, settings.PrimaryGoal);
@@ -102,8 +97,8 @@ namespace NEA.Services
 
             foreach (var slot in assignedWorkouts)
             {
-                if (slot.Value == workoutType)
-                {
+                if (slot.Value == workoutType & slot.Key.Date < currentSlot.Key.Date)
+                {  
                     if (slot.Key > lastWorkoutDate || lastWorkoutDate.HasValue == false)
                     {
                         lastWorkoutDate = slot.Key;
@@ -114,7 +109,7 @@ namespace NEA.Services
             int? DaysSinceLastUsed = lastWorkoutDate.HasValue ? (currentSlot.Key - lastWorkoutDate.Value).Days : (int?)null;
 
 
-            Func<int?, double> CalculateRecenency = days =>
+            Func<int?, double> CalculateRecenencyPenalty = days =>
                 days.HasValue
                     ? Math.Exp(-0.5 * days.Value)
                     : 0.0;
@@ -128,7 +123,7 @@ namespace NEA.Services
 
 
             double score =  CalculateScore(PrimaryGoalCompatibility, SecondaryGoalCompatibility, MuscleGroupCompatility, CardioPreferenceCompatibility,
-                CalculateRecenency(DaysSinceLastUsed), CalculatePreviousSchedulePenalty(workoutType,  previousScheduleSlots));
+                CalculateRecenencyPenalty(DaysSinceLastUsed), CalculatePreviousSchedulePenalty(workoutType,  previousScheduleSlots));
             return score > MinimumScoreForVariance? (score + CalculateVariation(maximumVariance, random.NextDouble())) : MinimumScoreForVariance;
         }
     }

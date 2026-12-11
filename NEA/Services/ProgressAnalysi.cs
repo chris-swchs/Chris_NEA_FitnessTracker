@@ -11,7 +11,7 @@ using System.Runtime.InteropServices;
 
 namespace NEA.Services
 {
-    public static class ProgressAnalysis  
+    public static class ProgressAnalysis
     {
         private static DatabaseManager db;
         private static UserSettings settings;
@@ -21,6 +21,9 @@ namespace NEA.Services
 
         private static int userMaxSetCount;
         private static int userMinSetCount;
+
+        private static double volumeWeighting = 0.0;
+        private static double peakDemandWeighting = 0.0;
 
         // constants
         const int totalRepBasedExerciseConfigurations = 7;
@@ -35,6 +38,17 @@ namespace NEA.Services
         const double MaxSpeedChange = 0.05;
         const double MaxOverallProgression_Duration = 0.2;
         const double MaxOverallProgression_DurationSpeed = 0.3;
+        const int baseRestDuration = 90;
+
+        public static (int Min, int Max) GetUserRepRange()
+        {
+            return (userMinRepCount, userMaxRepCount);
+        }
+
+        public static (int Min, int Max) GetUserSetRange()
+        {
+            return (userMinSetCount, userMaxSetCount);
+        }
 
         private static (double Min, double Max) GetRepRangeFromGoal(Goal goal)
         {
@@ -77,7 +91,7 @@ namespace NEA.Services
                     return (3, 4);
 
                 case Goal.CardiovascularFitness:
-                    return (12, 20);
+                    return (3, 5);
 
                 case Goal.GeneralFitness:
                     return (3, 4);
@@ -159,6 +173,11 @@ namespace NEA.Services
                 case Goal.Power:
                     return 0.15;
 
+                case Goal.CardiovascularFitness:
+                    return 0.85;
+
+                case Goal.Mobility:
+                    return 0.70;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(goal));
             }
@@ -182,6 +201,12 @@ namespace NEA.Services
 
                 case Goal.Power:
                     return 0.85;
+
+                case Goal.CardiovascularFitness:
+                    return 0.15;
+
+                case Goal.Mobility:
+                    return 0.30;
 
                 default:
                     throw new ArgumentOutOfRangeException(nameof(goal));
@@ -324,6 +349,16 @@ namespace NEA.Services
             return copy;
         }
 
+        private static RepBasedExercise CopyRepBasedExercise(RepBasedExercise exercise)
+        {
+            RepBasedExercise newExercise = new RepBasedExercise(exercise.ExerciseName, exercise.ExerciseDescription,
+                exercise.ExerciseType, exercise.MovementPattern, exercise.TargetMuscle, exercise.RestDuration, CopySets(exercise.Sets));
+
+            newExercise.ExerciseID = exercise.ExerciseID;
+
+            return newExercise;
+        }
+
         private static Set[] ApplyExerciseConfiguration_RepBased(Set[] currentTargets, int configurationIndex)
         {
             Set[] newTargets = CopySets(currentTargets);
@@ -362,7 +397,7 @@ namespace NEA.Services
             //Option 4
             if (configurationIndex == 4)
             {
-                double startWeight = currentTargets[0].Weight+5.0;
+                double startWeight = currentTargets[0].Weight + 5.0;
                 int startReps = currentTargets[0].Reps - 2;
 
                 int index = 0;
@@ -397,7 +432,7 @@ namespace NEA.Services
             if (configurationIndex == 6)
             {
                 int startReps = currentTargets[0].Reps;
-              
+
                 int index = 0;
                 foreach (var target in newTargets)
                 {
@@ -430,7 +465,8 @@ namespace NEA.Services
         private static TimedExercise ApplyExerciseConfiguration_Timed(TimedExercise exercise, int configurationIndex)
         {
             TimedExercise newExercise = new TimedExercise(exercise.ExerciseName, exercise.ExerciseDescription, exercise.ExerciseType,
-                exercise.MovementPattern,exercise.TargetMuscle, exercise.RestDuration, exercise.Weight, exercise.Speed, exercise.Duration);
+                exercise.MovementPattern, exercise.TargetMuscle, exercise.RestDuration, exercise.Speed, exercise.Duration);
+            newExercise.ExerciseID = exercise.ExerciseID;
 
             //Option 1
             if (configurationIndex == 1)
@@ -462,7 +498,8 @@ namespace NEA.Services
         private static TimedExercise ApplyExerciseConfiguration_TimedIncludingSpeed(TimedExercise exercise, int configurationIndex)
         {
             TimedExercise newExercise = new TimedExercise(exercise.ExerciseName, exercise.ExerciseDescription, exercise.ExerciseType,
-                exercise.MovementPattern, exercise.TargetMuscle, exercise.RestDuration, exercise.Weight, exercise.Speed, exercise.Duration);
+                exercise.MovementPattern, exercise.TargetMuscle, exercise.RestDuration, exercise.Speed, exercise.Duration);
+            newExercise.ExerciseID = exercise.ExerciseID;
 
             //Option 1
             if (configurationIndex == 1)
@@ -512,9 +549,42 @@ namespace NEA.Services
             return newExercise;
         }
 
+        private static Set[] ApplyFallBackConfiguration_RepBased(Set[] currentTargets)
+        {
+            Set[] newTargets = CopySets(currentTargets);
+
+            foreach (var target in newTargets)
+            {
+                target.Weight = Math.Max(0, target.Weight - 2.5);
+            }
+
+            return newTargets;
+        }
+        private static TimedExercise ApplyFallBackConfiguration_Timed(TimedExercise exercise)
+        {
+            TimedExercise newExercise = new TimedExercise(exercise.ExerciseName, exercise.ExerciseDescription, exercise.ExerciseType,
+                exercise.MovementPattern, exercise.TargetMuscle, exercise.RestDuration, exercise.Speed, exercise.Duration);
+            newExercise.ExerciseID = exercise.ExerciseID;
+
+            newExercise.Duration = Math.Max(5, newExercise.Duration - 20);
+
+            return newExercise;
+        }
+
+        private static TimedExercise ApplyFallBackConfiguration_TimedIncludingSpeed(TimedExercise exercise)
+        {
+            TimedExercise newExercise = new TimedExercise(exercise.ExerciseName, exercise.ExerciseDescription, exercise.ExerciseType,
+                exercise.MovementPattern, exercise.TargetMuscle, exercise.RestDuration, exercise.Speed, exercise.Duration);
+            newExercise.ExerciseID = exercise.ExerciseID;
+
+            newExercise.Duration = Math.Max(5, newExercise.Duration - 20);
+            newExercise.Speed = Math.Max(0.1, newExercise.Speed - 0.2);
+
+            return newExercise;
+        }
+
         static private Func<double, double, double> CalculatePercentageChange =
-          (to, from) =>
-                (to - from) / from;
+          (to, from) => (to - from) / from;
 
 
         public static void AddaptSettingChanges(UserSettings newSettings)
@@ -534,7 +604,7 @@ namespace NEA.Services
 
             Func<double, double, double> CalculateMinCount =
                (primaryGoalMin, secondaryGoalMin) =>
-                     (primaryGoalMin*0.75)+(secondaryGoalMin* 0.25);
+                     (primaryGoalMin * 0.75) + (secondaryGoalMin * 0.25);
 
             Func<double, double, double> CalculateMaxCount =
               (primaryGoalMax, secondaryGoalMax) =>
@@ -545,6 +615,14 @@ namespace NEA.Services
 
             userMinSetCount = Convert.ToInt32(CalculateMinCount(userPrimaryMinSetCount, userSecondaryMinSetCount));
             userMaxSetCount = Convert.ToInt32(CalculateMaxCount(userPrimaryMaxSetCount, userSecondaryMaxSetCount));
+
+            volumeWeighting =
+                GetVolumeWeighting(settings.PrimaryGoal) * 0.75 +
+                GetVolumeWeighting(settings.SecondaryGoal) * 0.25;
+
+            peakDemandWeighting =
+                GetPeakDemandWeighting(settings.PrimaryGoal) * 0.75 +
+                GetPeakDemandWeighting(settings.SecondaryGoal) * 0.25;
         }
 
         public static void SendDatabase(DatabaseManager DB)
@@ -552,29 +630,36 @@ namespace NEA.Services
             db = DB;
         }
 
-        public static void RunAlgorithm(Exercise exercise, User user, UserSettings settings)
+        public static void RunAlgorithm(Exercise exercise, User user, UserSettings userSettings)
         {
-           // MAKE SURE exercises
-           // NOTE - make sure database only looks up exercises before the current date
+   
 
-            Difficulty difficultyPreference = settings.PreferredWorkoutDifficulty;
+            // NOTE - make sure database only looks up exercises before the current date
+
+            Difficulty difficultyPreference = userSettings.PreferredWorkoutDifficulty;
             bool isRepBasedExercise = exercise is RepBasedExercise;
 
             // make db function for timed - can probably combine functions
-           if (db.GetExerciseOccurrenceCountSinceDifficultyChange(exercise.ExerciseID, user.UserID, !isRepBasedExercise) >=  GetRequiredNumberOfExerciseOccurences(difficultyPreference))
-           {
+            if (db.GetExerciseOccurrenceCountSinceDifficultyChange(exercise.ExerciseID, user.UserID, !isRepBasedExercise) >= GetRequiredNumberOfExerciseOccurences(difficultyPreference))
+            {
                 double increaseThreshold = GetDifficultyIncreaseThreshold(difficultyPreference);
                 double decreaseThreshold = GetDifficultyDecreaseThreshold(difficultyPreference);
                 double completionPercentage = GetCompletionPercentage(user, exercise);
 
+                int currentDifficultyIndex = isRepBasedExercise ? db.GetRepBasedDifficultyIndex(user.UserID, exercise.ExerciseID)
+                    : db.GetTimedDifficultyIndex(user.UserID, exercise.ExerciseID);
+
                 if (completionPercentage >= increaseThreshold)
                 {
+                    Console.Write($"Increasing difficulty for {exercise.ExerciseName}");
                     // increase difficulty
 
-                    int highestScoreconfigurationIndex = 0;
-                    double HighestScore = Double.NegativeInfinity;
+                    Exercise highestScoreExercise = exercise is RepBasedExercise repbasedExerciseCopy ? CopyRepBasedExercise(repbasedExerciseCopy) : exercise;
 
-                    if (isRepBasedExercise)
+                    double HighestScore = Double.NegativeInfinity;
+                    int highestScoreConfigurationIndex = 0;
+
+                    if (highestScoreExercise is RepBasedExercise highestScoreRepBasedExercise)
                     {
                         Set[] currentTargets = db.GetTargetsForUserSets(user.UserID, exercise.ExerciseID);
 
@@ -585,14 +670,15 @@ namespace NEA.Services
                             double score = CalculateRepBasedScore(currentTargets, candidate, user, exercise, configurationIndex);
                             if (score > HighestScore)
                             {
-                                highestScoreconfigurationIndex = configurationIndex;
+                                highestScoreRepBasedExercise.UpdateSets(candidate);
                                 HighestScore = score;
+                                highestScoreConfigurationIndex = configurationIndex;
                             }
                         }
                     }
-                    else
+                    else if (highestScoreExercise is TimedExercise highestScoreTimedExercise)
                     {
-                        TimedExercise currentTarget = db.GetTargetsForUserTimedExercise(user.UserID, exercise.ExerciseID.ToString());
+                        TimedExercise currentTarget = db.GetTargetsForUserTimedExercise(user.UserID, exercise.ExerciseID);
 
                         bool speedBased = currentTarget.Speed != 0;
                         int maxLoopCount = speedBased ? totalTimedIncludingSpeedExerciseConfigurations : totalTimedExerciseConfigurations;
@@ -605,24 +691,104 @@ namespace NEA.Services
                             double score = CalculateTimedScore(currentTarget, candidate, user, configurationIndex, speedBased);
                             if (score > HighestScore)
                             {
-                                highestScoreconfigurationIndex = configurationIndex;
+                                highestScoreExercise = candidate;
                                 HighestScore = score;
+                                highestScoreConfigurationIndex = configurationIndex;
                             }
                         }
                     }
 
                     if (HighestScore > Double.NegativeInfinity)
-                    {
-                        // apply changes
+                    {  
+                        // calculate rest duration
+                        if (highestScoreExercise is RepBasedExercise repBasedExercise)
+                        {
+                            int restDuration = CalculateRestDuration(settings.Age, getAverageReps(repBasedExercise.Sets), 0, settings.PreferredTrainingIntensity);
+                            highestScoreExercise.RestDuration = restDuration;
+
+                            foreach (Set set in repBasedExercise.Sets)
+                            {
+                                set.RestDuration = restDuration;
+                            }
+                        }
+                        else if (highestScoreExercise is TimedExercise timedExercise)
+                        {
+                            highestScoreExercise.RestDuration = CalculateRestDuration(settings.Age, 0, timedExercise.Duration, settings.PreferredTrainingIntensity);
+                        }
+                        //apply changes
+                        
+                        AddTargetsToDatabase(user, highestScoreExercise, currentDifficultyIndex + 1, highestScoreConfigurationIndex);
                     }
                 }
-                else if (completionPercentage >= decreaseThreshold)
+                else if (completionPercentage < decreaseThreshold)
                 {
-                    //maintain
-                }
-                else 
-                {
+                    Console.Write($"Decreasing difficulty for {exercise.ExerciseName}");
                     //decrease difficulty
+                    // MAKE ANOTHER CONFIGURATION FOR WHEN NO PAST EXERCISE HISTORY AVAILABLE
+
+                    if (isRepBasedExercise)
+                    {
+                        RepBasedExercise[] pastPerformances = db.GetPreviousRepBasedExerciseTargets(exercise.ExerciseID, user.UserID);
+                        RepBasedExercise idealPerformance = null;
+                        Set[] currentTargets = db.GetTargetsForUserSets(user.UserID, exercise.ExerciseID);
+
+                        double idealPerformanceChange = double.NegativeInfinity;
+
+                        foreach (var pastPerformance in pastPerformances)
+                        {
+                            Set[] targets = pastPerformance.Sets;
+
+                            // TURN INTO FUNCTION
+                            double peakDemandChange = CalculatePercentageChange(getPeakSetDemand(targets), getPeakSetDemand(currentTargets));
+                            double volumeChange = CalculatePercentageChange(getTotalVolume(targets), getTotalVolume(currentTargets));
+                            double weightChange = CalculatePercentageChange(getAverageweight(targets), getAverageweight(currentTargets));
+                            double progressChange = CalculateRepBasedProgressChange(volumeChange, peakDemandChange, volumeWeighting, peakDemandWeighting);
+
+                            if (progressChange < 0 & progressChange > idealPerformanceChange)
+                            {
+                                idealPerformance = pastPerformance;
+                                idealPerformanceChange = progressChange;
+                            }
+                        }
+                        // no easier exercise data available / user only just performed exercise for first time - apply fall safe configuration
+                        if (idealPerformance == null)
+                        {
+                            idealPerformance = CopyRepBasedExercise((RepBasedExercise)exercise);
+                            idealPerformance.UpdateSets(ApplyFallBackConfiguration_RepBased(currentTargets)); ;
+                        }
+                        AddTargetsToDatabase(user, idealPerformance, currentDifficultyIndex + 1, 0);
+                    }
+                    else
+                    {
+                        TimedExercise[] pastPerformances = db.GetPreviousTimedExerciseTargets(exercise.ExerciseID, user.UserID);
+                        TimedExercise currentTarget = db.GetTargetsForUserTimedExercise(user.UserID, exercise.ExerciseID);
+                        TimedExercise idealPerformance = null;
+
+                        bool speedBased = currentTarget.Speed != 0.0;
+                        double idealPerformanceChange = double.NegativeInfinity;
+
+                        foreach (var pastPerformance in pastPerformances)
+                        {
+                            double speedChange = speedBased ? CalculatePercentageChange(pastPerformance.Speed, currentTarget.Speed) : 0.0;
+                            double durationChange = CalculatePercentageChange(pastPerformance.Duration, currentTarget.Duration);
+                            double progressChange = speedBased ? CalculateTimedProgressChange(durationChange, speedChange) : durationChange;
+
+                            if (progressChange < 0 & progressChange > idealPerformanceChange)
+                            {
+                                idealPerformance = pastPerformance;
+                                idealPerformanceChange = progressChange;
+                            }
+                        }
+                        
+                        // no easier exercise data available / user only just performed exercise for first time - apply fall safe configuration
+                        if (idealPerformance == null)
+                        {
+                            idealPerformance = currentTarget.Speed == 0.0 ?
+                                ApplyFallBackConfiguration_Timed(currentTarget) : ApplyFallBackConfiguration_TimedIncludingSpeed(currentTarget);
+                        }
+
+                        AddTargetsToDatabase(user, idealPerformance, currentDifficultyIndex + 1, 0);
+                    }
                 }
 
             }
@@ -630,10 +796,18 @@ namespace NEA.Services
 
         private static Func<double, double, double> CalculateProgressAlignment =
           (pProgressChange, pDesiredProgressChange) =>
-                Math.Max(0.0, 1.0 - ((pProgressChange - pDesiredProgressChange) / pDesiredProgressChange));
+               Math.Max(0.0, 1.0 - (Math.Abs(pProgressChange - pDesiredProgressChange) / pDesiredProgressChange));
 
         private static Func<double, double, double, double> CalculateCandidateScore = (P, H, I) =>
             (0.40 * P) + (0.20 * H) + (0.40 * I);
+
+        private static Func<double, double, double> CalculateTimedProgressChange =
+             (pDurationChange, pSpeedChange) =>
+                   0.50 * pDurationChange + 0.50 * pSpeedChange;
+
+        private static Func<double, double, double, double, double> CalculateRepBasedProgressChange =
+          (pVolumeChange, pPeakDemandChange, volumeChangeWeighting, peakDemandChangeWeighting) =>
+                (pVolumeChange * volumeChangeWeighting) + (pPeakDemandChange * peakDemandChangeWeighting);
 
         public static double CalculateRepBasedScore(Set[] current, Set[] candidate, User user, Exercise exercise, int configurationIndex)
         {
@@ -653,23 +827,10 @@ namespace NEA.Services
                 }
             }
 
-            Func<double, double, double, double, double> CalculateProgressChange =
-              (pVolumeChange, pPeakDemandChange, volumeChangeWeighting, peakDemandChangeWeighting) =>
-                    (pVolumeChange * volumeChangeWeighting) + (pPeakDemandChange * peakDemandChangeWeighting);
-
             double peakDemandChange = CalculatePercentageChange(getPeakSetDemand(candidate), getPeakSetDemand(current));
             double volumeChange = CalculatePercentageChange(getTotalVolume(candidate), getTotalVolume(current));
             double weightChange = CalculatePercentageChange(getAverageweight(candidate), getAverageweight(current));
-
-            double volumeWeighting =
-                GetVolumeWeighting(settings.PrimaryGoal) * 0.75 +
-                GetVolumeWeighting(settings.SecondaryGoal) * 0.25;
-
-            double peakDemandWeighting =
-                GetPeakDemandWeighting(settings.PrimaryGoal) * 0.75 +
-                GetPeakDemandWeighting(settings.SecondaryGoal) * 0.25;
-
-            double progressChange = CalculateProgressChange(volumeChange, peakDemandChange, volumeWeighting, peakDemandWeighting);
+            double progressChange = CalculateRepBasedProgressChange(volumeChange, peakDemandChange, volumeWeighting, peakDemandWeighting);
 
             if (progressChange <= 0 || peakDemandChange > maxPeakDemandChange || volumeChange > maxVolumeChange)
             {
@@ -678,16 +839,12 @@ namespace NEA.Services
 
             //Scoring
 
-            Func<double, double, double> CalculateProgressAlignment =
-              (pProgressChange, pDesiredProgressChange) =>
-                    Math.Max(0.0, 1.0 - ((pProgressChange - pDesiredProgressChange) / pDesiredProgressChange));
-
             Func<double, double, double, double> CalculateIntensitySuitability =
              (pWeightChange, pdesiredWeightChange, tolerance) =>
-                   Math.Max(0.0, 1.0 - ((pWeightChange - pdesiredWeightChange) / tolerance));
+                   Math.Max(0.0, 1.0 - (Math.Abs(pWeightChange - pdesiredWeightChange) / tolerance));
 
             Func<double, double, double, double> CalculateCandidateScore = (P, H, I) =>
-              (0.40 *P) + (0.20 * H) + (0.40 * I);
+              (0.40 * P) + (0.20 * H) + (0.40 * I);
 
 
             double desiredProgressChange = GetDesiredProgressChangeFromDifficulty_RepBased(settings.PreferredWorkoutDifficulty)
@@ -696,23 +853,23 @@ namespace NEA.Services
             int[] historicalPerformances = db.GetSetFailiureOfExerciseWithConfiguration(exercise.ExerciseID, user.UserID, configurationIndex);
             double historicalPerformanceSuitabilityScore = 0.0;
 
-            int totalExerciseAttempts = historicalPerformances.Length/2;
+            int totalExerciseAttempts = historicalPerformances.Length / 2;
             double numerator = 0.0;
             double denominator = 0.0;
 
             for (int i = 0; i < historicalPerformances.Length; i += 2)
             {
                 int attemptedSets = historicalPerformances[i];
-                int FailedSets = historicalPerformances[i+1];
-                double decay = Math.Pow(historicalPerformanceRecenecyDecay, totalExerciseAttempts - (i / 2)-1);
+                int FailedSets = historicalPerformances[i + 1];
+                double decay = Math.Pow(historicalPerformanceRecenecyDecay, totalExerciseAttempts - (i / 2) - 1);
 
                 numerator += ((double)FailedSets / attemptedSets) * decay;
                 denominator += decay;
             }
 
-            historicalPerformanceSuitabilityScore = totalExerciseAttempts > 0 ? 1-(numerator / denominator) : 0.5;
+            historicalPerformanceSuitabilityScore = totalExerciseAttempts > 0 ? 1 - (numerator / denominator) : 0.5;
 
-            double IntensitySuitability = CalculateIntensitySuitability(weightChange, GetDesiredWeightChangeFromIntensity(settings.PreferredTrainingIntensity), 
+            double IntensitySuitability = CalculateIntensitySuitability(weightChange, GetDesiredWeightChangeFromIntensity(settings.PreferredTrainingIntensity),
                 GetToleranceFromIntensity(settings.PreferredTrainingIntensity));
 
             return CalculateCandidateScore(CalculateProgressAlignment(progressChange, desiredProgressChange), historicalPerformanceSuitabilityScore, IntensitySuitability);
@@ -725,18 +882,15 @@ namespace NEA.Services
 
             double RejectReturn = double.NegativeInfinity;
 
-            Func<double, double, double> CalculateProgressChange =
-                         (pDurationChange, pSpeedChange) =>
-                               0.50 * pDurationChange + 0.50 * pSpeedChange;
-
-            double speedChange = speedBased? CalculatePercentageChange(candidate.Speed, current.Speed) : 0.0;
+            double speedChange = speedBased ? CalculatePercentageChange(candidate.Speed, current.Speed) : 0.0;
             double durationChange = CalculatePercentageChange(candidate.Duration, current.Duration);
-            double progressChange = CalculateProgressChange(durationChange, speedChange);
+            double progressChange = speedBased ? CalculateTimedProgressChange(durationChange, speedChange) : durationChange;
 
             double maxDurationIncrease = speedBased ? MaxDurationIncrease_DurationSpeed : MaxDurationIncrease_Duration;
             double maxOverallProgression = speedBased ? MaxOverallProgression_DurationSpeed : MaxOverallProgression_Duration;
 
-            if (progressChange <= 0 || durationChange > maxDurationIncrease || progressChange > maxOverallProgression)
+            if (progressChange <= 0 || durationChange > maxDurationIncrease || progressChange > maxOverallProgression ||
+                candidate.Duration <= 0 || (speedBased & candidate.Speed <= 0))
             {
                 return RejectReturn;
             }
@@ -746,16 +900,16 @@ namespace NEA.Services
                 return RejectReturn;
             }
 
-            //Scoring
 
+            //Scoring
 
             Func<double, double, double, double> CalculateIntensitySuitability =
              (pSpeedChange, pDesiredSpeedChange, tolerance) =>
-                   Math.Max(0.0, 1.0 - ((pSpeedChange - pDesiredSpeedChange) / tolerance));
+                   Math.Max(0.0, 1.0 - (Math.Abs(pSpeedChange - pDesiredSpeedChange) / tolerance));
 
-            double desiredProgressChange = GetDesiredProgressChangeFromDifficulty_Timed(settings.PreferredWorkoutDifficulty) 
+            double desiredProgressChange = GetDesiredProgressChangeFromDifficulty_Timed(settings.PreferredWorkoutDifficulty)
                 + GetDesiredProgressChangeFromExperience_Timed(settings.ExperienceLevel);
-           
+
             int[] historicalPerformances = db.GetTimedExerciseFailureWithConfiguration(candidate.ExerciseID, user.UserID, configurationIndex);
             double historicalPerformanceSuitabilityScore = 0.0;
 
@@ -778,8 +932,8 @@ namespace NEA.Services
 
             historicalPerformanceSuitabilityScore = totalExerciseAttempts > 0 ? 1 - (numerator / denominator) : 0.5;
 
-            double IntensitySuitability = speedBased? CalculateIntensitySuitability(speedChange, GetDesiredSpeedChangeFromIntensity(settings.PreferredTrainingIntensity),
-                GetToleranceFromIntensity(settings.PreferredTrainingIntensity)) : 0.5;     
+            double IntensitySuitability = speedBased ? CalculateIntensitySuitability(speedChange, GetDesiredSpeedChangeFromIntensity(settings.PreferredTrainingIntensity),
+                GetToleranceFromIntensity(settings.PreferredTrainingIntensity)) : 0.5;
 
             return CalculateCandidateScore(CalculateProgressAlignment(progressChange, desiredProgressChange), historicalPerformanceSuitabilityScore, IntensitySuitability);
         }
@@ -846,10 +1000,10 @@ namespace NEA.Services
             double highestSetDemand = Double.NegativeInfinity;
             foreach (Set set in sets)
             {
-                double setDemand = CalculateSetDemand(set.Weight, set.Reps);  
+                double setDemand = CalculateSetDemand(set.Weight == 0 ? 1 : set.Weight, set.Reps);
                 highestSetDemand = setDemand > highestSetDemand ? setDemand : highestSetDemand;
             }
-            
+
             return highestSetDemand;
         }
 
@@ -862,7 +1016,7 @@ namespace NEA.Services
             double totalVolume = 0.0;
             foreach (Set set in sets)
             {
-                double setVolume = CalculateSetVolume(set.Weight, set.Reps);
+                double setVolume = CalculateSetVolume(set.Weight == 0 ? 1 : set.Weight, set.Reps);
                 totalVolume += setVolume;
             }
 
@@ -870,14 +1024,90 @@ namespace NEA.Services
         }
 
         public static double getAverageweight(Set[] sets)
-        {                           
+        {
             double totalWeight = 0.0;
             foreach (Set set in sets)
             {
                 totalWeight += set.Weight;
             }
 
-            return totalWeight/sets.Length;
+            return totalWeight / sets.Length;
+        }
+
+        public static int getAverageReps(Set[] sets)
+        {
+            int totalReps = 0;
+            foreach (Set set in sets)
+            {
+                totalReps += set.Reps;
+            }
+
+            return totalReps / sets.Length;
+        }
+
+        public static void AddTargetsToDatabase(User user, Exercise exercise, int difficultyIndex, int configurationIndex)
+        {
+            if (exercise is RepBasedExercise repBasedExercise)
+            {
+                db.RemoveUserSetTargets(user.UserID, exercise.ExerciseID);
+                foreach (var set in repBasedExercise.Sets)
+                {
+                    db.AddUserSetTarget(user.UserID, exercise.ExerciseID, set.Reps, set.Weight, set.RestDuration, difficultyIndex, configurationIndex);
+                }
+            }
+            else if (exercise is TimedExercise highestScoreTimedExercise)
+            {
+                db.UpdateUserTimedTarget(user.UserID, exercise.ExerciseID, highestScoreTimedExercise.Duration, highestScoreTimedExercise.Speed, highestScoreTimedExercise.RestDuration, difficultyIndex, configurationIndex);
+            }
+        }
+
+        public static int CalculateRestDuration(int age, double averageReps, int exerciseDuration, Frequency intensity)
+        {
+            int restDuration = baseRestDuration;
+
+            // Age adjustment
+            if (age < 18)
+                restDuration -= 15;
+            else if (age >= 30 & age < 50)
+                restDuration += 15;
+            else if (age >= 50)
+                restDuration += 30;
+
+            // Repetition adjustment
+            if (averageReps == 0)
+                restDuration += 0;
+            else if (averageReps <= 6)
+                restDuration += 60;
+            else if (averageReps <= 8)
+                restDuration += 30;
+            else if (averageReps <= 12)
+                restDuration += 15;
+
+            // Duration adjustment
+            if (exerciseDuration <= 60)
+                restDuration += 0;
+            else if (exerciseDuration <= (4 * 60))
+                restDuration += 15;
+            else if (exerciseDuration <= (8 * 60))
+                restDuration += 30;
+            else if (exerciseDuration <= (12 * 60))
+                restDuration += 45;
+            else if (exerciseDuration >= (12 * 60))
+                restDuration += 60;
+
+            // Intensity adjustment
+            switch (intensity)
+            {
+                case Frequency.Moderate:
+                    restDuration -= 30;
+                    break;
+
+                case Frequency.High:
+                    restDuration -= 60;
+                    break;
+            }
+
+            return Math.Max(30, restDuration);
         }
     }
 }

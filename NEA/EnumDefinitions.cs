@@ -1,4 +1,5 @@
-﻿using System;
+﻿using NEA.Models.LinkedLists;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -101,9 +102,26 @@ namespace NEA
     //Contains list of all the possible equipments which are available to the program
     public enum Equipment
     {
-        Bench,
-        Dumbell,
-        Barbell
+        Barbell,
+        LyingLegCurlMachine,
+        CableMachine,
+        LegExtensionMachine,
+        HipAdductionMachine,
+        PlyoBox,
+        Bicycle,
+        PullUpBar,
+        StationaryBike,
+        SquatRack,
+        Treadmill,
+        Dumbbells,
+        RowingMachine,
+        JumpRope,
+        LegPressMachine,
+        WeightPlates,
+        AdjustableBench,
+        ExerciseMat,
+        HipAbductionMachine,
+        AnkleWeights
     }
 
     public enum Goal
@@ -143,6 +161,14 @@ namespace NEA
         Failed
     }
 
+    public enum RegenerationReason
+    {
+        ExerciseSelection,
+        WorkoutTypeSelection,
+        ExerciseWorkoutTypeSelection,
+        availability,
+        notRegeneration
+    }
 
     //  Contains functions for gathering dater related to a defined enum within the program
     public static class EnumDefinitions
@@ -215,6 +241,20 @@ namespace NEA
                 default:
                     return new MuscleGroup[] { };
             }
+        }
+
+        public static MuscleGroup [] GetMuscleGroupsFromMultipleMains(MainMuscleGroup [] mainMuscleGroups)
+        {
+            CustomLinkedList<MuscleGroup> muscleGroups = new CustomLinkedList<MuscleGroup>();
+            foreach (var mainMuscleGroup in mainMuscleGroups)
+            {
+                MuscleGroup[] currentMuscleGroups = GetMuscleGroupsFromMain(mainMuscleGroup);
+                foreach (var muscleGroup in currentMuscleGroups)
+                {
+                    muscleGroups.Append(muscleGroup);
+                }
+            }
+            return muscleGroups.ToArray();
         }
 
         public static MainMuscleGroup GetMainMuscleGroup(MuscleGroup muscleGroup)
